@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CrApiService } from '../../api/cr-api.service';
@@ -20,26 +20,38 @@ import { canApprovePolicy } from '../../common/permissions';
 	imports: [CommonModule, ReactiveFormsModule],
 	templateUrl: './cr-detail.component.html',
 })
-export class CrDetailComponent implements OnInit {
+export class CrDetailComponent implements OnInit, OnChanges {
 	@Input() id!: string;
 
 	state: ViewState<CrDetail> = idle();
 	submitting = false;
 	actionError?: string;
 	rejectControl = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/\S/)] });
+	/** Bumped by every load(); async results from an older sequence are stale and ignored. */
+	private loadSeq = 0;
 	constructor(private readonly api: CrApiService, private readonly session: SessionService) {}
 
 	ngOnInit(): void {
 		void this.load();
 	}
 
+	ngOnChanges(changes: SimpleChanges): void {
+		// The first change is skipped because ngOnInit handles the initial load.
+		if (changes['id'] && !changes['id'].firstChange) void this.load();
+	}
+
 	async load(): Promise<void> {
+		const seq = ++this.loadSeq;
 		this.state = loading();
 		this.actionError = undefined;
+		this.submitting = false;
+		this.rejectControl.reset();
 		try {
 			const detail = await this.api.getChangeRequest(this.session.user, this.id);
+			if (seq !== this.loadSeq) return;
 			this.state = { status: 'loaded', data: detail };
 		} catch (err) {
+			if (seq !== this.loadSeq) return;
 			this.state = { status: 'error', data: null, error: (err as Error).message };
 		}
 	}
@@ -94,17 +106,20 @@ export class CrDetailComponent implements OnInit {
 	 * on failure keep the current CR on screen and show an error.
 	 */
 	private async runAction(call: () => Promise<CrDetail>): Promise<boolean> {
+		const seq = this.loadSeq;
 		this.submitting = true;
 		this.actionError = undefined;
 		try {
 			const updated = await call();
+			if (seq !== this.loadSeq) return false;
 			this.state = { status: 'loaded', data: updated };
 			return true;
 		} catch (err) {
+			if (seq !== this.loadSeq) return false;
 			this.actionError = `Action failed: ${(err as Error).message}. Nothing was changed, please try again.`;
 			return false;
 		} finally {
-			this.submitting = false;
+			if (seq === this.loadSeq) this.submitting = false;
 		}
 	}
 }
