@@ -72,13 +72,39 @@ export class CrDetailComponent implements OnInit {
 	}
 
 	async approve(): Promise<void> {
-		// TODO: perform the approve action through the API and reflect the outcome in the view.
-		throw new Error('approve() not implemented');
+		if (!this.detail || !this.canApprove || this.submitting) return;
+		const id = this.detail.id;
+		await this.runAction(() => this.api.approve(this.session.user, id, new Date().toISOString()));
 	}
 
 	async reject(): Promise<void> {
-		// TODO: require a valid rejectControl, then perform the reject action through the API and
-		//       reflect the outcome in the view.
-		throw new Error('reject() not implemented');
+		if (!this.detail || !this.canReject || this.submitting) return;
+		if (this.rejectControl.invalid) {
+			this.rejectControl.markAsTouched(); // show "Please enter a reason."
+			return;
+		}
+		const id = this.detail.id;
+		const reason = this.rejectControl.value.trim();
+		const ok = await this.runAction(() => this.api.reject(this.session.user, id, new Date().toISOString(), reason));
+		if (ok) this.rejectControl.reset();
+	}
+
+	/**
+	 * Shared action flow: one action at a time; on success show the updated CR,
+	 * on failure keep the current CR on screen and show an error.
+	 */
+	private async runAction(call: () => Promise<CrDetail>): Promise<boolean> {
+		this.submitting = true;
+		this.actionError = undefined;
+		try {
+			const updated = await call();
+			this.state = { status: 'loaded', data: updated };
+			return true;
+		} catch (err) {
+			this.actionError = `Action failed: ${(err as Error).message}. Nothing was changed, please try again.`;
+			return false;
+		} finally {
+			this.submitting = false;
+		}
 	}
 }
