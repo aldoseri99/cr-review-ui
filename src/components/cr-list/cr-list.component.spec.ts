@@ -31,7 +31,9 @@ function q(fixture: ComponentFixture<CrListComponent>, selector: string): HTMLEl
 }
 
 function rowIds(fixture: ComponentFixture<CrListComponent>): string[] {
-	return Array.from(fixture.nativeElement.querySelectorAll('.cr-list__row')).map((r) => (r as HTMLElement).querySelector('td')!.textContent!.trim());
+	return Array.from(fixture.nativeElement.querySelectorAll('.cr-list__row')).map(
+		(r) => (r as HTMLElement).querySelector('td')?.textContent?.trim() ?? '',
+	);
 }
 
 function chooseStatus(fixture: ComponentFixture<CrListComponent>, status: string): void {
